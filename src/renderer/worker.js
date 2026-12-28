@@ -7,7 +7,7 @@ const {
   SCREEN_HEIGHT,
   setCanvasBlank,
 } = require("./screen");
-const { audioDataBuffer, audioBlockChunkSize } = require("./audio");
+const { audioDataBuffer } = require("./audio");
 const {
   ethernetReceiveBuffer,
   setupEthernet,
@@ -57,7 +57,6 @@ async function registerWorker() {
     screenBuffer,
     videoModeBuffer,
     audioDataBuffer,
-    audioBlockChunkSize,
     ethernetReceiveBuffer,
     screenWidth: SCREEN_WIDTH,
     screenHeight: SCREEN_HEIGHT,

@@ -13,6 +13,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { createAudioQueue } = require("./audio-queue");
 
 const {
   InputBufferAddresses,
@@ -319,7 +320,7 @@ async function startEmulator(config) {
   const inputBufferView = new Int32Array(config.inputBuffer);
   const screenBufferView = new Uint8Array(config.screenBuffer);
   const videoModeBufferView = new Int32Array(config.videoModeBuffer);
-  const audioDataBufferView = new Uint8Array(config.audioDataBuffer);
+  const audioQueue = createAudioQueue(config.audioDataBuffer);
   const sleepBuffer = new Int32Array(new SharedArrayBuffer(4));
   const ethernetRead = createEthernetReader(config.ethernetReceiveBuffer);
 
@@ -332,7 +333,6 @@ async function startEmulator(config) {
   const romData = fs.readFileSync(path.join(__dirname, "rom"));
   const wasmBytes = fs.readFileSync(path.join(__dirname, "BasiliskII.wasm"));
 
-  let nextAudioChunkIndex = 0;
   let lastBlitFrameId = 0;
   let lastIdleWaitFrameId = 0;
   let nextExpectedBlitTime = 0;
@@ -380,29 +380,10 @@ async function startEmulator(config) {
       });
     },
 
-    audioBufferSize() {
-      return 0;
-    },
+    audioBufferSize: audioQueue.queuedBytes,
 
     enqueueAudio(bufPtr, nbytes) {
-      const chunkCapacity = config.audioBlockChunkSize - 2;
-      if (nbytes > chunkCapacity) nbytes = chunkCapacity;
-      const newAudio = Module.HEAPU8.subarray(bufPtr, bufPtr + nbytes);
-      const writingChunkAddr = nextAudioChunkIndex * config.audioBlockChunkSize;
-      if (audioDataBufferView[writingChunkAddr] === LockStates.UI_THREAD_LOCK) {
-        return;
-      }
-      let nextNext = nextAudioChunkIndex + 1;
-      if (
-        nextNext * config.audioBlockChunkSize >
-        audioDataBufferView.length - 1
-      ) {
-        nextNext = 0;
-      }
-      audioDataBufferView[writingChunkAddr + 1] = nextNext;
-      audioDataBufferView.set(newAudio, writingChunkAddr + 2);
-      audioDataBufferView[writingChunkAddr] = LockStates.UI_THREAD_LOCK;
-      nextAudioChunkIndex = nextNext;
+      audioQueue.enqueue(Module.HEAPU8.subarray(bufPtr, bufPtr + nbytes));
     },
 
     acquireInputLock() {
